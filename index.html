@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>PIN Code Search</title>
+    <meta name="description" content="Search India Post PIN codes by 6-digit code, post office name, or cascading State, District & Taluka dropdown with branch type and delivery status." />
+    <meta name="keywords" content="PIN Code Search, India Post PIN Code, Indian Postal Code, Post Office Finder, District PIN Code, Taluka PIN Code, Speed Post Delivery Office, All India PIN Code Directory" />
+    <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1" />
+    <meta name="author" content="India Post Directory" />
+
+    <!-- Open Graph / Facebook -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="PIN Code Search" />
+    <meta property="og:title" content="PIN Code Search" />
+    <meta property="og:description" content="Search India Post PIN codes by 6-digit code, post office name, or cascading State, District & Taluka dropdown with branch type and delivery status." />
+    <meta property="og:locale" content="en_IN" />
+    <meta property="og:locale:alternate" content="hi_IN" />
+
+    <!-- Twitter / X -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="PIN Code Search" />
+    <meta name="twitter:description" content="Search India Post PIN codes by 6-digit code, post office name, or cascading State, District & Taluka dropdown with branch type and delivery status." />
+
+    <!-- Schema.org WebApplication + Sitelinks SearchBox -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "WebApplication",
+          "@id": "#webapp",
+          "name": "PIN Code Search",
+          "alternateName": "India Post PIN Code Directory",
+          "applicationCategory": "UtilitiesApplication",
+          "operatingSystem": "All",
+          "description": "Instant India Post PIN Code search by 6-digit code, office name, or cascading State-District-Taluka dropdown.",
+          "offers": {
+            "@type": "Offer",
+            "price": "0",
+            "priceCurrency": "INR"
+          },
+          "potentialAction": {
+            "@type": "SearchAction",
+            "target": {
+              "@type": "EntryPoint",
+              "urlTemplate": "/?q={search_term_string}"
+            },
+            "query-input": "required name=search_term_string"
+          }
+        },
+        {
+          "@type": "FAQPage",
+          "@id": "#faq",
+          "mainEntity": [
+            {
+              "@type": "Question",
+              "name": "How do I find a PIN code by State, District, and Taluka in India?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Select your State or Union Territory from the dropdown, then select your District, followed by your Taluka or Tehsil. The directory will list all matching post offices, their 6-digit PIN codes, branch types (Head Post Office, Sub Post Office, Branch Office), and delivery status."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "What do the 6 digits in an Indian PIN code stand for?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "In a 6-digit Indian PIN code: Digit 1 indicates the Postal Region/Zone (e.g. 1 for Delhi/Haryana/Punjab, 4 for Maharashtra/Goa); Digit 2 indicates the Sub-Region; Digit 3 indicates the Sorting District; Digits 4, 5, and 6 identify the specific delivery Post Office."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "What is the difference between a Delivery and Non-Delivery post office?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "A Delivery Post Office processes and delivers inbound letters, Speed Post articles, and parcels directly to recipients' doorsteps. A Non-Delivery office accepts outgoing mail and financial services but routes incoming deliveries to an adjacent delivery branch."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "Is India PIN Code Search free to use?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Yes, India PIN Code Search is completely free and requires no registration or subscription to search postal codes, districts, or post offices."
+              }
+            }
+          ]
+        }
+      ]
+    }
+    </script>
+
+    <!-- Google AdSense -->
+    <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-3309346844220585"
+      crossorigin="anonymous"></script>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Noto+Sans+Devanagari:wght@400;500;600;700&display=swap" rel="stylesheet">
+  </head>
+  <body class="bg-slate-50 text-slate-900 antialiased font-sans">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
+
