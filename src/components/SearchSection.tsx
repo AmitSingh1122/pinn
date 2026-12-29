@@ -9,11 +9,14 @@ import {
   Filter,
   Check,
   Layers,
+  History,
+  LocateFixed,
 } from 'lucide-react';
 import { POPULAR_SEARCH_PRESETS } from '../data/curatedPincodes';
 import { STATES_AND_PREFIXES } from '../data/postalZones';
 import { SearchHistoryItem, PostOffice } from '../types';
 import { CascadingSearch } from './CascadingSearch';
+import { SearchableDropdown } from './SearchableDropdown';
 
 interface SearchSectionProps {
   lang: 'en' | 'hi';
@@ -22,9 +25,12 @@ interface SearchSectionProps {
   onSelectState: (state: string, pin: string) => void;
   onSelectOfficeItem?: (office: PostOffice) => void;
   onSelectMultipleOffices?: (offices: PostOffice[], queryTitle: string) => void;
+  onDetectLocation?: () => void;
+  isDetectingLocation?: boolean;
   recentSearches: SearchHistoryItem[];
   onSelectRecent: (item: SearchHistoryItem) => void;
   onClearRecent: () => void;
+  onOpenHistory?: () => void;
   isLoading: boolean;
   activeFilter: 'all' | 'delivery' | 'nondelivery';
   onChangeFilter: (f: 'all' | 'delivery' | 'nondelivery') => void;
@@ -38,9 +44,12 @@ export const SearchSection: React.FC<SearchSectionProps> = ({
   onSelectState,
   onSelectOfficeItem,
   onSelectMultipleOffices,
+  onDetectLocation,
+  isDetectingLocation = false,
   recentSearches,
   onSelectRecent,
   onClearRecent,
+  onOpenHistory,
   isLoading,
   activeFilter,
   onChangeFilter,
@@ -85,8 +94,7 @@ export const SearchSection: React.FC<SearchSectionProps> = ({
     }
   };
 
-  const handleStateSelect = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    const stateName = e.target.value;
+  const handleStateSelect = (stateName: string) => {
     setSelectedState(stateName);
     const item = STATES_AND_PREFIXES.find((s) => s.state === stateName);
     if (item) {
@@ -95,10 +103,12 @@ export const SearchSection: React.FC<SearchSectionProps> = ({
   };
 
   return (
-    <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-5 sm:p-7 relative overflow-hidden">
-      {/* Decorative subtle background accents */}
-      <div className="absolute -top-12 -right-12 w-48 h-48 bg-red-500/5 rounded-full blur-2xl pointer-events-none" />
-      <div className="absolute -bottom-12 -left-12 w-48 h-48 bg-amber-500/5 rounded-full blur-2xl pointer-events-none" />
+    <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-5 sm:p-7 relative">
+      {/* Decorative subtle background accents (clipped separately so dropdowns can overflow cleanly) */}
+      <div className="absolute inset-0 rounded-3xl overflow-hidden pointer-events-none">
+        <div className="absolute -top-12 -right-12 w-48 h-48 bg-red-500/5 rounded-full blur-2xl" />
+        <div className="absolute -bottom-12 -left-12 w-48 h-48 bg-amber-500/5 rounded-full blur-2xl" />
+      </div>
 
       {/* Tabs */}
       <div className="flex border-b border-slate-200 mb-6 gap-2 sm:gap-4 overflow-x-auto pb-1 no-scrollbar">
@@ -234,11 +244,32 @@ export const SearchSection: React.FC<SearchSectionProps> = ({
               </button>
             </div>
           </div>
-          <p className="text-xs text-slate-500">
-            {lang === 'hi'
-              ? '💡 संकेत: पूरे 6 अंक टाइप करते ही तुरंत विवरण अपने-आप लोड हो जाएगा।'
-              : '💡 Tip: Details load instantly when all 6 digits are typed.'}
-          </p>
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <p className="text-xs text-slate-500">
+              {lang === 'hi'
+                ? '💡 संकेत: पूरे 6 अंक टाइप करते ही तुरंत विवरण अपने-आप लोड हो जाएगा।'
+                : '💡 Tip: Details load instantly when all 6 digits are typed.'}
+            </p>
+            {onDetectLocation && (
+              <button
+                type="button"
+                onClick={onDetectLocation}
+                disabled={isDetectingLocation}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-xs font-bold transition-colors disabled:opacity-60"
+              >
+                <LocateFixed className={`w-3.5 h-3.5 text-emerald-600 ${isDetectingLocation ? 'animate-spin' : ''}`} />
+                <span>
+                  {isDetectingLocation
+                    ? lang === 'hi'
+                      ? 'लोकेशन खोज रहे हैं...'
+                      : 'Detecting...'
+                    : lang === 'hi'
+                    ? 'मेरी लोकेशन का पिन कोड'
+                    : 'Use My Location'}
+                </span>
+              </button>
+            )}
+          </div>
         </form>
       )}
 
@@ -293,19 +324,20 @@ export const SearchSection: React.FC<SearchSectionProps> = ({
               <label className="block text-xs font-bold text-slate-700 uppercase mb-2">
                 {lang === 'hi' ? 'राज्य / केंद्र शासित प्रदेश चुनें' : 'Select State / Union Territory'}
               </label>
-              <select
+              <SearchableDropdown
                 id="state-select"
                 value={selectedState}
+                options={STATES_AND_PREFIXES.map((item) => ({
+                  value: item.state,
+                  label: `${item.state} (${item.prefixRange})`,
+                  sublabel: item.capital,
+                  searchText: `${item.state} ${item.prefixRange} ${item.capital}`,
+                }))}
+                placeholder={lang === 'hi' ? '-- राज्य चुनें --' : '-- Choose a State --'}
+                searchPlaceholder={lang === 'hi' ? 'राज्य या राजधानी टाइप करें...' : 'Type state or capital...'}
+                emptyText={lang === 'hi' ? 'कोई राज्य नहीं मिला' : 'No state found'}
                 onChange={handleStateSelect}
-                className="w-full px-4 py-3 bg-slate-50 border-2 border-slate-200 rounded-xl text-sm font-semibold text-slate-800 focus:outline-none focus:border-red-600 focus:ring-4 focus:ring-red-100 transition-all cursor-pointer"
-              >
-                <option value="">{lang === 'hi' ? '-- राज्य चुनें --' : '-- Choose a State --'}</option>
-                {STATES_AND_PREFIXES.map((item) => (
-                  <option key={item.state} value={item.state}>
-                    {item.state} ({item.prefixRange})
-                  </option>
-                ))}
-              </select>
+              />
             </div>
 
             {selectedState && (
@@ -359,7 +391,8 @@ export const SearchSection: React.FC<SearchSectionProps> = ({
       {recentSearches.length > 0 && (
         <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between flex-wrap gap-2">
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-xs font-semibold text-slate-400">
+            <span className="text-xs font-bold text-slate-500 flex items-center gap-1">
+              <History className="w-3.5 h-3.5 text-blue-600" />
               {lang === 'hi' ? 'हाल की खोजें:' : 'Recent:'}
             </span>
             {recentSearches.slice(0, 5).map((item) => (
@@ -367,17 +400,35 @@ export const SearchSection: React.FC<SearchSectionProps> = ({
                 key={item.id}
                 type="button"
                 onClick={() => onSelectRecent(item)}
-                className="text-xs px-2.5 py-0.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium transition-colors"
+                className="text-xs px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-red-50 hover:text-red-700 border border-slate-200/80 text-slate-700 font-medium transition-colors flex items-center gap-1"
               >
-                {item.query}
+                {item.type === 'pincode' ? (
+                  <Hash className="w-3 h-3 text-red-500" />
+                ) : (
+                  <Building className="w-3 h-3 text-blue-500" />
+                )}
+                <span>{item.query}</span>
               </button>
             ))}
+
+            {onOpenHistory && recentSearches.length > 0 && (
+              <button
+                type="button"
+                onClick={onOpenHistory}
+                className="text-xs px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 font-bold transition-colors flex items-center gap-1"
+              >
+                <span>{lang === 'hi' ? 'सभी इतिहास देखें' : 'View All'}</span>
+                <span className="text-[10px] bg-blue-200/80 px-1.5 py-0.2 rounded-full">
+                  {recentSearches.length}
+                </span>
+              </button>
+            )}
           </div>
 
           <button
             type="button"
             onClick={onClearRecent}
-            className="text-xs text-slate-400 hover:text-slate-600 flex items-center gap-1"
+            className="text-xs text-slate-400 hover:text-red-600 flex items-center gap-1 transition-colors"
           >
             <RotateCcw className="w-3 h-3" />
             <span>{lang === 'hi' ? 'इतिहास मिटाएं' : 'Clear'}</span>

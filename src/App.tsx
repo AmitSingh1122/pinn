@@ -1,14 +1,21 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { Navbar } from './components/Navbar';
 import { SearchSection } from './components/SearchSection';
+import { LocationBanner } from './components/LocationBanner';
 import { PostOfficeCard } from './components/PostOfficeCard';
 import { PincodeDecoder } from './components/PincodeDecoder';
 import { DirectoryExplorer } from './components/DirectoryExplorer';
 import { PostalGuideModal } from './components/PostalGuideModal';
 import { FavoritesDrawer } from './components/FavoritesDrawer';
+import { SearchHistoryDrawer } from './components/SearchHistoryDrawer';
 import { PostalFaqSection } from './components/PostalFaqSection';
 import { AdBanner } from './components/AdBanner';
 import { searchByPincode, searchByOfficeName } from './services/postalApi';
+import {
+  DetectedLocationResult,
+  detectLocationByGps,
+  detectLocationByIp,
+} from './services/locationService';
 import { PostOffice, BookmarkItem, SearchHistoryItem } from './types';
 import {
   MapPin,
@@ -20,6 +27,8 @@ import {
   RefreshCw,
   MailCheck,
   Building,
+  LayoutGrid,
+  Maximize2,
 } from 'lucide-react';
 
 export default function App() {
@@ -32,10 +41,19 @@ export default function App() {
   const [dataSource, setDataSource] = useState<'api' | 'local' | 'cache'>('api');
   const [activeFilter, setActiveFilter] = useState<'all' | 'delivery' | 'nondelivery'>('all');
   const [activeSort, setActiveSort] = useState<'name' | 'pin'>('name');
+  const [viewDensity, setViewDensity] = useState<'large' | 'compact'>('large');
+
+  // Auto Location Detection State
+  const [locationStatus, setLocationStatus] = useState<
+    'idle' | 'detecting' | 'success' | 'error' | 'outside-india'
+  >('idle');
+  const [detectedLocation, setDetectedLocation] = useState<DetectedLocationResult | null>(null);
+  const userInteractedRef = useRef<boolean>(false);
 
   // Modals & Drawers
   const [showGuide, setShowGuide] = useState<boolean>(false);
   const [showBookmarks, setShowBookmarks] = useState<boolean>(false);
+  const [showHistory, setShowHistory] = useState<boolean>(false);
 
   // Persistence
   const [bookmarks, setBookmarks] = useState<BookmarkItem[]>(() => {
@@ -76,8 +94,11 @@ export default function App() {
 
   // Execute PIN code search
   const handlePincodeSearch = useCallback(
-    async (pin: string) => {
+    async (pin: string, options?: { isAuto?: boolean }) => {
       if (!pin || pin.length !== 6) return;
+      if (!options?.isAuto) {
+        userInteractedRef.current = true;
+      }
       setIsLoading(true);
       setErrorMsg(null);
       setQuery(pin);
@@ -103,7 +124,7 @@ export default function App() {
                 resultCount: res.data.length,
               },
               ...filtered,
-            ].slice(0, 10);
+            ].slice(0, 50);
           });
         }
       } catch (err) {
@@ -119,6 +140,7 @@ export default function App() {
   const handleOfficeSearch = useCallback(
     async (name: string) => {
       if (!name.trim()) return;
+      userInteractedRef.current = true;
       setIsLoading(true);
       setErrorMsg(null);
       setQuery(name);
@@ -144,7 +166,7 @@ export default function App() {
                 resultCount: res.data.length,
               },
               ...filtered,
-            ].slice(0, 10);
+            ].slice(0, 50);
           });
         }
       } catch (err) {
@@ -158,6 +180,7 @@ export default function App() {
 
   // Handle single office selection from cascading dropdown
   const handleSelectOffice = useCallback((office: PostOffice) => {
+    userInteractedRef.current = true;
     setResults([office]);
     setQuery(office.Pincode);
     setSearchType('pincode');
@@ -177,12 +200,13 @@ export default function App() {
           resultCount: 1,
         },
         ...filtered,
-      ].slice(0, 10);
+      ].slice(0, 50);
     });
   }, []);
 
   // Handle multiple offices selection from cascading dropdown (Taluka / District)
   const handleSelectMultipleOffices = useCallback((offices: PostOffice[], queryTitle: string) => {
+    userInteractedRef.current = true;
     setResults(offices);
     setQuery(offices.length > 0 ? offices[0].Pincode : queryTitle);
     setSearchType('office');
@@ -200,8 +224,13 @@ export default function App() {
           resultCount: offices.length,
         },
         ...filtered,
-      ].slice(0, 10);
+      ].slice(0, 50);
     });
+  }, []);
+
+  // Remove single item from search history
+  const handleRemoveHistoryItem = useCallback((id: string) => {
+    setRecentSearches((prev) => prev.filter((item) => item.id !== id));
   }, []);
 
   // Search by state selection
@@ -209,7 +238,118 @@ export default function App() {
     handlePincodeSearch(defaultPin);
   };
 
-  // Initial load: parse URL query params (?q=, ?pin=, ?pincode=) for SEO search engine deep links
+  // Resolve a partial location (locality/city without postcode) to an Indian 6-digit PIN code
+  const resolveLocationPincode = useCallback(
+    async (loc: DetectedLocationResult): Promise<DetectedLocationResult> => {
+      if (loc.isOutsideIndia || loc.pincode) return loc;
+      const candidates = [loc.locality, loc.city, loc.district].filter(
+        (v): v is string => Boolean(v && v.trim().length >= 3)
+      );
+      for (const candidate of candidates) {
+        try {
+          const officeRes = await searchByOfficeName(candidate);
+          if (officeRes.data.length > 0) {
+            const matchedState = loc.state
+              ? officeRes.data.find(
+                  (o) => o.State.toLowerCase() === loc.state!.toLowerCase()
+                )
+              : undefined;
+            const best = matchedState || officeRes.data[0];
+            if (best?.Pincode && /^\d{6}$/.test(best.Pincode)) {
+              return { ...loc, pincode: best.Pincode };
+            }
+          }
+        } catch {
+          // Try next candidate
+        }
+      }
+      return loc;
+    },
+    []
+  );
+
+  // Detect user's current PIN code using mobile GPS (with optional IP fallback on initial load)
+  const handleDetectLocation = useCallback(
+    async (isAutoOnLoad = false) => {
+      if (!isAutoOnLoad) {
+        userInteractedRef.current = false;
+      }
+      setLocationStatus('detecting');
+
+      let loc = await detectLocationByGps();
+      if (!loc.isOutsideIndia && !loc.pincode && loc.source === 'gps') {
+        loc = await resolveLocationPincode(loc);
+      }
+
+      // If GPS succeeded with a valid Indian PIN
+      if (loc.pincode && !loc.isOutsideIndia) {
+        setDetectedLocation(loc);
+        setLocationStatus('success');
+        try {
+          sessionStorage.setItem(
+            'last_detected_location',
+            JSON.stringify({ loc, savedAt: Date.now() })
+          );
+        } catch {
+          // Ignore storage issues
+        }
+        if (!isAutoOnLoad || !userInteractedRef.current) {
+          handlePincodeSearch(loc.pincode, { isAuto: isAutoOnLoad });
+        }
+        return;
+      }
+
+      // If GPS explicitly detected user outside India
+      if (loc.isOutsideIndia) {
+        setDetectedLocation(loc);
+        setLocationStatus('outside-india');
+        return;
+      }
+
+      // If manual click and permission was denied, show denied message immediately
+      if (!isAutoOnLoad && loc.permissionDenied) {
+        setDetectedLocation(loc);
+        setLocationStatus('error');
+        return;
+      }
+
+      // Fallback to approximate IP location (useful when GPS is unavailable or on initial load)
+      let ipLoc = await detectLocationByIp();
+      if (!ipLoc.isOutsideIndia && !ipLoc.pincode && ipLoc.source === 'ip') {
+        ipLoc = await resolveLocationPincode(ipLoc);
+      }
+
+      if (ipLoc.pincode && !ipLoc.isOutsideIndia) {
+        setDetectedLocation(ipLoc);
+        setLocationStatus('success');
+        try {
+          sessionStorage.setItem(
+            'last_detected_location',
+            JSON.stringify({ loc: ipLoc, savedAt: Date.now() })
+          );
+        } catch {
+          // Ignore storage issues
+        }
+        if (!isAutoOnLoad || !userInteractedRef.current) {
+          handlePincodeSearch(ipLoc.pincode, { isAuto: isAutoOnLoad });
+        }
+        return;
+      }
+
+      if (ipLoc.isOutsideIndia) {
+        setDetectedLocation(ipLoc);
+        setLocationStatus('outside-india');
+        return;
+      }
+
+      setDetectedLocation(loc.permissionDenied ? loc : ipLoc);
+      setLocationStatus('error');
+    },
+    [handlePincodeSearch, resolveLocationPincode]
+  );
+
+  // Initial load: parse URL query params (?q=, ?pin=, ?pincode=) for SEO deep links,
+  // otherwise auto-detect mobile/device location PIN code.
   useEffect(() => {
     try {
       const urlParams = new URLSearchParams(window.location.search);
@@ -227,8 +367,34 @@ export default function App() {
     } catch {
       // Fallback in case of SSR / URL parse error
     }
-    handlePincodeSearch('110001');
-  }, [handlePincodeSearch, handleOfficeSearch]);
+
+    // Load cached detected location immediately if fresh (< 10 mins) so UI feels instant
+    let initialPin = '110001';
+    let hasFreshGps = false;
+    try {
+      const saved = sessionStorage.getItem('last_detected_location');
+      if (saved) {
+        const parsed = JSON.parse(saved) as {
+          loc: DetectedLocationResult;
+          savedAt: number;
+        };
+        if (parsed?.loc?.pincode && Date.now() - parsed.savedAt < 10 * 60 * 1000) {
+          initialPin = parsed.loc.pincode;
+          setDetectedLocation(parsed.loc);
+          setLocationStatus('success');
+          hasFreshGps = parsed.loc.source === 'gps';
+        }
+      }
+    } catch {
+      // Ignore storage error
+    }
+
+    handlePincodeSearch(initialPin, { isAuto: true });
+    // Automatically detect user's mobile location PIN code unless a fresh GPS pin is already cached
+    if (!hasFreshGps) {
+      handleDetectLocation(true);
+    }
+  }, [handlePincodeSearch, handleOfficeSearch, handleDetectLocation]);
 
   // Dynamic SEO Page Title & Meta Description on user searches
   useEffect(() => {
@@ -311,13 +477,35 @@ export default function App() {
         onToggleLang={() => setLang((prev) => (prev === 'en' ? 'hi' : 'en'))}
         bookmarksCount={bookmarks.length}
         onOpenBookmarks={() => setShowBookmarks(true)}
+        historyCount={recentSearches.length}
+        onOpenHistory={() => setShowHistory(true)}
         onOpenGuide={() => setShowGuide(true)}
       />
 
-      {/* Main Content Area */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-10 space-y-8">
-        {/* Hero Banner with India Post Aesthetic */}
-        <section className="text-center max-w-3xl mx-auto space-y-3">
+      {/* Content Area with Vertical Side Banners (दोनों साइड वर्टिकल ऐड बैनर) */}
+      <div className="flex-1 w-full flex justify-center items-start relative px-1 sm:px-2 lg:px-4">
+        {/* Left Side Vertical Ad Banner (बायां वर्टिकल बैनर) */}
+        <aside
+          aria-label="Left Vertical Skyscraper Advertisement"
+          className="hidden xl:flex flex-col items-center sticky top-20 w-44 lg:w-48 shrink-0 px-2 pt-4 text-center select-none"
+        >
+          <div className="w-full bg-white/95 p-2 rounded-2xl border-2 border-slate-200/90 shadow-md">
+            <span className="text-[10px] uppercase font-bold text-slate-500 block mb-1.5 tracking-wider">
+              {lang === 'hi' ? 'विज्ञापन (बायां वर्टिकल)' : 'Ad (Left Vertical)'}
+            </span>
+            <AdBanner
+              format="vertical"
+              minHeight="600px"
+              label=""
+              className="my-0"
+            />
+          </div>
+        </aside>
+
+        {/* Main Content Area */}
+        <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-10 space-y-8 min-w-0">
+          {/* Hero Banner with India Post Aesthetic */}
+          <section className="text-center max-w-3xl mx-auto space-y-3">
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-red-100 text-red-800 border border-red-200">
             <Sparkles className="w-3.5 h-3.5 text-red-600" />
             <span>
@@ -346,6 +534,18 @@ export default function App() {
           </p>
         </section>
 
+        {/* Auto-Detected Mobile Location PIN Code Banner */}
+        <section className="max-w-4xl mx-auto">
+          <LocationBanner
+            lang={lang}
+            status={locationStatus}
+            location={detectedLocation}
+            activeQuery={query}
+            onDetectGps={() => handleDetectLocation(false)}
+            onUseDetectedPincode={(pin) => handlePincodeSearch(pin)}
+          />
+        </section>
+
         {/* Search Box Card */}
         <section className="max-w-4xl mx-auto">
           <SearchSection
@@ -355,6 +555,8 @@ export default function App() {
             onSelectState={handleStateSelect}
             onSelectOfficeItem={handleSelectOffice}
             onSelectMultipleOffices={handleSelectMultipleOffices}
+            onDetectLocation={() => handleDetectLocation(false)}
+            isDetectingLocation={locationStatus === 'detecting'}
             recentSearches={recentSearches}
             onSelectRecent={(item) => {
               if (item.type === 'pincode') {
@@ -364,6 +566,7 @@ export default function App() {
               }
             }}
             onClearRecent={() => setRecentSearches([])}
+            onOpenHistory={() => setShowHistory(true)}
             isLoading={isLoading}
             activeFilter={activeFilter}
             onChangeFilter={setActiveFilter}
@@ -380,21 +583,23 @@ export default function App() {
 
         {/* Results Header & Stats */}
         <section className="max-w-7xl mx-auto">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b-2 border-slate-200">
             <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
+              <div className="flex items-center gap-3 flex-wrap">
+                <h2 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
                   {lang === 'hi' ? 'खोज परिणाम' : 'Search Results'}
                 </h2>
-                <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-200 text-slate-800">
-                  {displayedResults.length} {lang === 'hi' ? 'डाकघर' : 'Post Offices'}
+                <span className="px-3.5 py-1 rounded-full text-xs sm:text-sm font-extrabold bg-red-100 text-red-800 border border-red-200 shadow-2xs">
+                  {displayedResults.length} {lang === 'hi' ? 'डाकघर मिले' : 'Post Offices Found'}
                 </span>
               </div>
-              <p className="text-xs text-slate-500 mt-1">
-                {lang === 'hi' ? 'खोज:' : 'Query:'} <strong className="text-slate-800">{query}</strong>
+              <p className="text-sm text-slate-600 mt-1.5 flex items-center gap-1.5 flex-wrap">
+                <span>{lang === 'hi' ? 'सर्च क्वेरी:' : 'Searched Query:'}</span>
+                <span className="font-extrabold text-slate-900 bg-slate-100 px-2.5 py-0.5 rounded-lg border border-slate-200 text-sm sm:text-base">
+                  {query}
+                </span>
                 {results.length > 0 && results[0].District && (
-                  <span>
-                    {' '}
+                  <span className="text-slate-500 font-medium">
                     • {results[0].District}, {results[0].State}
                   </span>
                 )}
@@ -431,29 +636,62 @@ export default function App() {
                 )}
               </span>
 
-              {/* Sort Selector */}
-              <div className="flex items-center bg-white border border-slate-200 rounded-lg p-1 text-xs">
-                <span className="text-slate-400 px-2 font-medium">
-                  {lang === 'hi' ? 'क्रम:' : 'Sort:'}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setActiveSort('name')}
-                  className={`px-2 py-0.5 rounded font-semibold ${
-                    activeSort === 'name' ? 'bg-slate-800 text-white' : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  {lang === 'hi' ? 'नाम' : 'Name'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveSort('pin')}
-                  className={`px-2 py-0.5 rounded font-semibold ${
-                    activeSort === 'pin' ? 'bg-slate-800 text-white' : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  PIN
-                </button>
+              {/* Sort Selector & Card Size Controls */}
+              <div className="flex items-center gap-2 flex-wrap">
+                {/* Sort Selector */}
+                <div className="flex items-center bg-white border border-slate-200 rounded-xl p-1 text-xs shadow-2xs">
+                  <span className="text-slate-400 px-2 font-medium">
+                    {lang === 'hi' ? 'क्रम:' : 'Sort:'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setActiveSort('name')}
+                    className={`px-2.5 py-1 rounded-lg font-bold transition-all ${
+                      activeSort === 'name' ? 'bg-slate-900 text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {lang === 'hi' ? 'नाम' : 'Name'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveSort('pin')}
+                    className={`px-2.5 py-1 rounded-lg font-bold transition-all ${
+                      activeSort === 'pin' ? 'bg-slate-900 text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    PIN
+                  </button>
+                </div>
+
+                {/* View Size Toggle */}
+                <div className="flex items-center bg-white border border-slate-200 rounded-xl p-1 text-xs shadow-2xs">
+                  <button
+                    type="button"
+                    onClick={() => setViewDensity('large')}
+                    className={`px-2.5 py-1 rounded-lg font-bold inline-flex items-center gap-1.5 transition-all ${
+                      viewDensity === 'large'
+                        ? 'bg-red-600 text-white shadow-2xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                    title={lang === 'hi' ? 'बड़ा कार्ड दृश्य' : 'Large Cards View'}
+                  >
+                    <Maximize2 className="w-3.5 h-3.5" />
+                    <span>{lang === 'hi' ? 'बड़ा व्यू' : 'Large'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setViewDensity('compact')}
+                    className={`px-2.5 py-1 rounded-lg font-bold inline-flex items-center gap-1.5 transition-all ${
+                      viewDensity === 'compact'
+                        ? 'bg-slate-900 text-white shadow-2xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                    title={lang === 'hi' ? 'ग्रिड दृश्य' : 'Compact Grid View'}
+                  >
+                    <LayoutGrid className="w-3.5 h-3.5" />
+                    <span>{lang === 'hi' ? 'ग्रिड (3 Col)' : 'Compact'}</span>
+                  </button>
+                </div>
               </div>
             </div>
           </div>
@@ -504,14 +742,21 @@ export default function App() {
             </div>
           )}
 
-          {/* Post Office Cards Grid */}
+          {/* Post Office Cards Grid - Enhanced large & spacious view */}
           {!isLoading && displayedResults.length > 0 && (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6 mt-6">
+            <div
+              className={`mt-6 gap-6 sm:gap-7 ${
+                viewDensity === 'large'
+                  ? 'grid grid-cols-1 lg:grid-cols-2'
+                  : 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3'
+              }`}
+            >
               {displayedResults.map((office, idx) => (
                 <PostOfficeCard
                   key={`${office.Name}_${office.Pincode}_${idx}`}
                   office={office}
                   lang={lang}
+                  isCompactView={viewDensity === 'compact'}
                   isBookmarked={bookmarks.some(
                     (b) => b.pincode === office.Pincode && b.officeName === office.Name
                   )}
@@ -599,8 +844,28 @@ export default function App() {
         </section>
       </main>
 
-      {/* Footer */}
-      <footer className="mt-16 bg-white border-t border-slate-200 py-8">
+      {/* Right Skyscraper / Side Ad Banner (Large screens) */}
+      {/* Right Side Vertical Ad Banner (दायां वर्टिकल बैनर) */}
+      <aside
+        aria-label="Right Vertical Skyscraper Advertisement"
+        className="hidden xl:flex flex-col items-center sticky top-20 w-44 lg:w-48 shrink-0 px-2 pt-4 text-center select-none"
+      >
+        <div className="w-full bg-white/95 p-2 rounded-2xl border-2 border-slate-200/90 shadow-md">
+          <span className="text-[10px] uppercase font-bold text-slate-500 block mb-1.5 tracking-wider">
+            {lang === 'hi' ? 'विज्ञापन (दायां वर्टिकल)' : 'Ad (Right Vertical)'}
+          </span>
+          <AdBanner
+            format="vertical"
+            minHeight="600px"
+            label=""
+            className="my-0"
+          />
+        </div>
+      </aside>
+    </div>
+
+    {/* Footer */}
+    <footer className="mt-16 bg-white border-t border-slate-200 py-8">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500">
           <div className="flex items-center space-x-2">
             <div className="w-6 h-6 rounded-lg bg-red-600 text-white flex items-center justify-center font-black text-xs">
@@ -641,6 +906,24 @@ export default function App() {
           window.scrollTo({ top: 0, behavior: 'smooth' });
           handlePincodeSearch(pin);
         }}
+      />
+
+      {/* Search History Drawer */}
+      <SearchHistoryDrawer
+        isOpen={showHistory}
+        onClose={() => setShowHistory(false)}
+        history={recentSearches}
+        onSelectHistory={(item) => {
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+          if (item.type === 'pincode') {
+            handlePincodeSearch(item.query);
+          } else {
+            handleOfficeSearch(item.query);
+          }
+        }}
+        onRemoveItem={handleRemoveHistoryItem}
+        onClearAll={() => setRecentSearches([])}
+        lang={lang}
       />
     </div>
   );

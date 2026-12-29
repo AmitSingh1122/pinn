@@ -15,6 +15,7 @@ import {
 import { INDIA_STATES_DISTRICTS } from '../data/indiaDistricts';
 import { fetchOfficesByDistrict } from '../services/postalApi';
 import { PostOffice } from '../types';
+import { SearchableDropdown, SearchableOption } from './SearchableDropdown';
 
 interface CascadingSearchProps {
   lang: 'en' | 'hi';
@@ -142,8 +143,7 @@ export const CascadingSearch: React.FC<CascadingSearchProps> = ({
   };
 
   // State change handler
-  const handleStateChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    const newState = e.target.value;
+  const handleStateChange = (newState: string) => {
     setSelectedState(newState);
     const found = INDIA_STATES_DISTRICTS.find((s) => s.state === newState);
     if (found && found.districts.length > 0) {
@@ -156,21 +156,20 @@ export const CascadingSearch: React.FC<CascadingSearchProps> = ({
   };
 
   // District change handler
-  const handleDistrictChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    setSelectedDistrict(e.target.value);
+  const handleDistrictChange = (newDistrict: string) => {
+    setSelectedDistrict(newDistrict);
     setSelectedTaluka('');
     setSelectedOfficeName('');
   };
 
   // Taluka change handler
-  const handleTalukaChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    setSelectedTaluka(e.target.value);
+  const handleTalukaChange = (newTaluka: string) => {
+    setSelectedTaluka(newTaluka);
     setSelectedOfficeName('');
   };
 
   // Office change handler
-  const handleOfficeChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    const val = e.target.value;
+  const handleOfficeChange = (val: string) => {
     setSelectedOfficeName(val);
     if (val && val !== 'ALL') {
       const found = officesInTaluka.find((o) => o.Name === val);
@@ -179,6 +178,62 @@ export const CascadingSearch: React.FC<CascadingSearchProps> = ({
       }
     }
   };
+
+  // Searchable dropdown options
+  const stateOptions: SearchableOption[] = useMemo(
+    () =>
+      INDIA_STATES_DISTRICTS.map((item) => ({
+        value: item.state,
+        label: lang === 'hi' ? `${item.hindiName} (${item.state})` : item.state,
+        sublabel: lang === 'hi' ? `${item.districts.length} जिले` : `${item.districts.length} districts`,
+        searchText: `${item.state} ${item.hindiName}`,
+      })),
+    [lang]
+  );
+
+  const districtOptions: SearchableOption[] = useMemo(
+    () =>
+      availableDistricts.map((d) => ({
+        value: d,
+        label: d,
+      })),
+    [availableDistricts]
+  );
+
+  const talukaOptions: SearchableOption[] = useMemo(
+    () => [
+      {
+        value: 'ALL',
+        label: lang === 'hi' ? '★ सभी तालुका (All Talukas)' : '★ All Talukas / Blocks',
+        searchText: 'all talukas blocks sabhi',
+      },
+      ...availableTalukas.map((t) => ({
+        value: t,
+        label: t,
+      })),
+    ],
+    [availableTalukas, lang]
+  );
+
+  const officeOptions: SearchableOption[] = useMemo(
+    () => [
+      {
+        value: 'ALL',
+        label:
+          lang === 'hi'
+            ? `★ इस तालुका के सभी डाकघर (${officesInTaluka.length})`
+            : `★ All Offices in this Area (${officesInTaluka.length})`,
+        searchText: 'all offices sabhi',
+      },
+      ...officesInTaluka.map((o) => ({
+        value: o.Name,
+        label: `${o.Name} — ${o.Pincode}`,
+        sublabel: `${o.BranchType} • ${o.DeliveryStatus}`,
+        searchText: `${o.Name} ${o.Pincode} ${o.BranchType} ${o.Block || ''}`,
+      })),
+    ],
+    [officesInTaluka, lang]
+  );
 
   // Submit / Show Results
   const handleSearchSubmit = (e?: React.FormEvent) => {
@@ -223,8 +278,8 @@ export const CascadingSearch: React.FC<CascadingSearchProps> = ({
           </h3>
           <p className="text-xs text-slate-500 mt-0.5">
             {lang === 'hi'
-              ? 'प्रत्येक ड्रॉपडाउन से क्रमशः विकल्प चुनें और तुरंत सही 6-अंकीय पिन कोड और डाकघर की स्थिति प्राप्त करें।'
-              : 'Drill down through official postal administrative boundaries to locate any post office.'}
+              ? 'प्रत्येक ड्रॉपडाउन में नाम या पिन कोड टाइप करके तुरंत खोजें और चुनें।'
+              : 'Click any dropdown and type to filter States, Districts, Talukas, or Post Offices.'}
           </p>
         </div>
 
@@ -253,21 +308,15 @@ export const CascadingSearch: React.FC<CascadingSearchProps> = ({
               </span>
               <span>{lang === 'hi' ? 'राज्य (State)' : 'State / UT'}</span>
             </label>
-            <div className="relative">
-              <select
-                id="dropdown-state"
-                value={selectedState}
-                onChange={handleStateChange}
-                className="w-full px-3.5 py-3 bg-slate-50 hover:bg-slate-100/80 focus:bg-white border-2 border-slate-200 focus:border-red-600 rounded-xl text-sm font-semibold text-slate-900 focus:outline-none focus:ring-4 focus:ring-red-100 transition-all cursor-pointer shadow-sm"
-              >
-                <option value="">{lang === 'hi' ? '-- राज्य चुनें --' : '-- Choose State --'}</option>
-                {INDIA_STATES_DISTRICTS.map((item) => (
-                  <option key={item.state} value={item.state}>
-                    {lang === 'hi' ? `${item.hindiName} (${item.state})` : item.state}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <SearchableDropdown
+              id="dropdown-state"
+              value={selectedState}
+              options={stateOptions}
+              placeholder={lang === 'hi' ? '-- राज्य चुनें --' : '-- Choose State --'}
+              searchPlaceholder={lang === 'hi' ? 'राज्य का नाम टाइप करें...' : 'Type state name...'}
+              emptyText={lang === 'hi' ? 'कोई राज्य नहीं मिला' : 'No state found'}
+              onChange={handleStateChange}
+            />
             <p className="text-[11px] text-slate-500 truncate">
               {currentStateObj ? `${availableDistricts.length} ${lang === 'hi' ? 'जिले उपलब्ध' : 'Districts'}` : ''}
             </p>
@@ -284,22 +333,16 @@ export const CascadingSearch: React.FC<CascadingSearchProps> = ({
               </span>
               <span>{lang === 'hi' ? 'ज़िला (District)' : 'District'}</span>
             </label>
-            <div className="relative">
-              <select
-                id="dropdown-district"
-                value={selectedDistrict}
-                onChange={handleDistrictChange}
-                disabled={!selectedState || availableDistricts.length === 0}
-                className="w-full px-3.5 py-3 bg-slate-50 hover:bg-slate-100/80 focus:bg-white disabled:opacity-50 disabled:cursor-not-allowed border-2 border-slate-200 focus:border-red-600 rounded-xl text-sm font-semibold text-slate-900 focus:outline-none focus:ring-4 focus:ring-red-100 transition-all cursor-pointer shadow-sm"
-              >
-                <option value="">{lang === 'hi' ? '-- ज़िला चुनें --' : '-- Choose District --'}</option>
-                {availableDistricts.map((d) => (
-                  <option key={d} value={d}>
-                    {d}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <SearchableDropdown
+              id="dropdown-district"
+              value={selectedDistrict}
+              options={districtOptions}
+              disabled={!selectedState || availableDistricts.length === 0}
+              placeholder={lang === 'hi' ? '-- ज़िला चुनें --' : '-- Choose District --'}
+              searchPlaceholder={lang === 'hi' ? 'ज़िले का नाम टाइप करें...' : 'Type district name...'}
+              emptyText={lang === 'hi' ? 'कोई ज़िला नहीं मिला' : 'No district found'}
+              onChange={handleDistrictChange}
+            />
             <p className="text-[11px] text-slate-500 truncate flex items-center gap-1">
               {isLoadingOffices ? (
                 <span className="text-red-600 font-medium inline-flex items-center gap-1">
@@ -327,24 +370,16 @@ export const CascadingSearch: React.FC<CascadingSearchProps> = ({
               </span>
               <span>{lang === 'hi' ? 'तालुका / ब्लॉक (Taluka)' : 'Taluka / Tehsil / Block'}</span>
             </label>
-            <div className="relative">
-              <select
-                id="dropdown-taluka"
-                value={selectedTaluka}
-                onChange={handleTalukaChange}
-                disabled={!selectedDistrict || isLoadingOffices}
-                className="w-full px-3.5 py-3 bg-slate-50 hover:bg-slate-100/80 focus:bg-white disabled:opacity-50 disabled:cursor-not-allowed border-2 border-slate-200 focus:border-red-600 rounded-xl text-sm font-semibold text-slate-900 focus:outline-none focus:ring-4 focus:ring-red-100 transition-all cursor-pointer shadow-sm"
-              >
-                <option value="ALL">
-                  {lang === 'hi' ? '★ सभी तालुका (All Talukas)' : '★ All Talukas / Blocks'}
-                </option>
-                {availableTalukas.map((t) => (
-                  <option key={t} value={t}>
-                    {t}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <SearchableDropdown
+              id="dropdown-taluka"
+              value={selectedTaluka}
+              options={talukaOptions}
+              disabled={!selectedDistrict || isLoadingOffices}
+              placeholder={lang === 'hi' ? '★ सभी तालुका' : '★ All Talukas / Blocks'}
+              searchPlaceholder={lang === 'hi' ? 'तालुका / ब्लॉक टाइप करें...' : 'Type taluka or block...'}
+              emptyText={lang === 'hi' ? 'कोई तालुका नहीं मिला' : 'No taluka found'}
+              onChange={handleTalukaChange}
+            />
             <p className="text-[11px] text-slate-500 truncate">
               {availableTalukas.length > 0
                 ? `${availableTalukas.length} ${lang === 'hi' ? 'तालुका / प्रभाग' : 'talukas'}`
@@ -367,26 +402,20 @@ export const CascadingSearch: React.FC<CascadingSearchProps> = ({
               </span>
               <span>{lang === 'hi' ? 'डाकघर (Post Office)' : 'Post Office'}</span>
             </label>
-            <div className="relative">
-              <select
-                id="dropdown-office"
-                value={selectedOfficeName}
-                onChange={handleOfficeChange}
-                disabled={!selectedDistrict || isLoadingOffices || officesInTaluka.length === 0}
-                className="w-full px-3.5 py-3 bg-slate-50 hover:bg-slate-100/80 focus:bg-white disabled:opacity-50 disabled:cursor-not-allowed border-2 border-slate-200 focus:border-red-600 rounded-xl text-sm font-semibold text-slate-900 focus:outline-none focus:ring-4 focus:ring-red-100 transition-all cursor-pointer shadow-sm truncate"
-              >
-                <option value="ALL">
-                  {lang === 'hi'
-                    ? `★ इस तालुका के सभी डाकघर (${officesInTaluka.length})`
-                    : `★ All Offices in this Area (${officesInTaluka.length})`}
-                </option>
-                {officesInTaluka.map((o) => (
-                  <option key={`${o.Name}-${o.Pincode}`} value={o.Name}>
-                    {o.Name} — {o.Pincode} ({o.BranchType.replace(' Post Office', '')})
-                  </option>
-                ))}
-              </select>
-            </div>
+            <SearchableDropdown
+              id="dropdown-office"
+              value={selectedOfficeName}
+              options={officeOptions}
+              disabled={!selectedDistrict || isLoadingOffices || officesInTaluka.length === 0}
+              placeholder={
+                lang === 'hi'
+                  ? `★ सभी डाकघर (${officesInTaluka.length})`
+                  : `★ All Offices (${officesInTaluka.length})`
+              }
+              searchPlaceholder={lang === 'hi' ? 'डाकघर या पिन कोड टाइप करें...' : 'Type office name or PIN...'}
+              emptyText={lang === 'hi' ? 'कोई डाकघर नहीं मिला' : 'No post office found'}
+              onChange={handleOfficeChange}
+            />
             <p className="text-[11px] text-slate-500 truncate">
               {currentOfficeObj ? (
                 <span className="font-bold text-red-600">PIN: {currentOfficeObj.Pincode}</span>
@@ -520,10 +549,12 @@ export const CascadingSearch: React.FC<CascadingSearchProps> = ({
 
   if (variant === 'card') {
     return (
-      <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-5 sm:p-7 relative overflow-hidden">
-        <div className="absolute -top-10 -right-10 w-44 h-44 bg-red-500/5 rounded-full blur-2xl pointer-events-none" />
-        <div className="absolute -bottom-10 -left-10 w-44 h-44 bg-amber-500/5 rounded-full blur-2xl pointer-events-none" />
-        {content}
+      <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-5 sm:p-7 relative">
+        <div className="absolute inset-0 rounded-3xl overflow-hidden pointer-events-none">
+          <div className="absolute -top-10 -right-10 w-44 h-44 bg-red-500/5 rounded-full blur-2xl" />
+          <div className="absolute -bottom-10 -left-10 w-44 h-44 bg-amber-500/5 rounded-full blur-2xl" />
+        </div>
+        <div className="relative">{content}</div>
       </div>
     );
   }

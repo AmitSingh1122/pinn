@@ -8,9 +8,12 @@ declare global {
 
 interface AdBannerProps {
   slot?: string;
-  format?: 'auto' | 'fluid' | 'rectangle';
+  format?: 'auto' | 'fluid' | 'rectangle' | 'horizontal' | 'vertical';
   responsive?: boolean;
   className?: string;
+  label?: string;
+  minHeight?: string;
+  minWidth?: string;
 }
 
 export const AdBanner: React.FC<AdBannerProps> = ({
@@ -18,6 +21,9 @@ export const AdBanner: React.FC<AdBannerProps> = ({
   format = 'auto',
   responsive = true,
   className = '',
+  label = 'Advertisement',
+  minHeight = '90px',
+  minWidth,
 }) => {
   const adRef = useRef<HTMLModElement | null>(null);
   const pushedRef = useRef<boolean>(false);
@@ -39,16 +45,25 @@ export const AdBanner: React.FC<AdBannerProps> = ({
 
   return (
     <div
-      className={`w-full overflow-hidden text-center my-4 py-2 flex flex-col items-center justify-center ${className}`}
+      className={`w-full overflow-hidden text-center my-3 py-1 flex flex-col items-center justify-center ${className}`}
     >
-      <div className="text-[10px] uppercase tracking-wider text-slate-300 font-semibold mb-1">
-        Advertisement
-      </div>
-      <div className="w-full flex justify-center min-h-[90px] bg-slate-50/50 rounded-xl border border-dashed border-slate-200/80 items-center">
+      {label && (
+        <div className="text-[10px] uppercase tracking-wider text-slate-400/80 font-bold mb-1">
+          {label}
+        </div>
+      )}
+      <div
+        className="w-full flex justify-center bg-slate-50/70 rounded-2xl border border-dashed border-slate-200/90 items-center overflow-hidden transition-all hover:border-slate-300"
+        style={{ minHeight, minWidth }}
+      >
         <ins
           ref={adRef}
           className="adsbygoogle"
-          style={{ display: 'block', width: '100%', minHeight: '90px' }}
+          style={{
+            display: 'block',
+            width: minWidth || '100%',
+            minHeight,
+          }}
           data-ad-client="ca-pub-3309346844220585"
           data-ad-slot={slot || undefined}
           data-ad-format={format}

@@ -1,11 +1,13 @@
 import React from 'react';
-import { Mail, Bookmark, HelpCircle, MapPin, Sparkles } from 'lucide-react';
+import { Mail, Bookmark, HelpCircle, MapPin, Sparkles, History } from 'lucide-react';
 
 interface NavbarProps {
   lang: 'en' | 'hi';
   onToggleLang: () => void;
   bookmarksCount: number;
   onOpenBookmarks: () => void;
+  historyCount: number;
+  onOpenHistory: () => void;
   onOpenGuide: () => void;
 }
 
@@ -14,6 +16,8 @@ export const Navbar: React.FC<NavbarProps> = ({
   onToggleLang,
   bookmarksCount,
   onOpenBookmarks,
+  historyCount,
+  onOpenHistory,
   onOpenGuide,
 }) => {
   return (
@@ -44,19 +48,38 @@ export const Navbar: React.FC<NavbarProps> = ({
           </div>
 
           {/* Action buttons */}
-          <div className="flex items-center space-x-2 sm:space-x-3">
+          <div className="flex items-center space-x-1.5 sm:space-x-2.5">
             {/* Guide Button */}
             <button
               id="guide-button"
               type="button"
               onClick={onOpenGuide}
-              className="inline-flex items-center px-3 py-2 text-xs sm:text-sm font-medium rounded-lg text-slate-700 hover:text-slate-900 hover:bg-slate-100 transition-colors"
+              className="inline-flex items-center px-2.5 py-2 text-xs sm:text-sm font-medium rounded-lg text-slate-700 hover:text-slate-900 hover:bg-slate-100 transition-colors"
               title={lang === 'hi' ? 'पिन कोड मार्गदर्शिका' : 'PIN Code Guide'}
             >
-              <HelpCircle className="w-4 h-4 mr-1.5 text-slate-500" />
-              <span className="hidden md:inline">
+              <HelpCircle className="w-4 h-4 sm:mr-1.5 text-slate-500" />
+              <span className="hidden lg:inline">
                 {lang === 'hi' ? 'पिन गाइड' : 'How PIN Works'}
               </span>
+            </button>
+
+            {/* Search History Button */}
+            <button
+              id="history-button"
+              type="button"
+              onClick={onOpenHistory}
+              className="relative inline-flex items-center px-2.5 sm:px-3 py-2 text-xs sm:text-sm font-medium rounded-lg text-slate-700 hover:text-slate-900 hover:bg-slate-100 transition-colors"
+              title={lang === 'hi' ? 'खोज इतिहास' : 'Search History'}
+            >
+              <History className="w-4 h-4 sm:mr-1.5 text-blue-600" />
+              <span className="hidden sm:inline">
+                {lang === 'hi' ? 'खोज इतिहास' : 'History'}
+              </span>
+              {historyCount > 0 && (
+                <span className="ml-1 sm:ml-1.5 inline-flex items-center justify-center px-1.5 py-0.5 text-[11px] font-bold leading-none text-blue-700 bg-blue-100 rounded-full border border-blue-200">
+                  {historyCount}
+                </span>
+              )}
             </button>
 
             {/* Bookmarks / Favorites Button */}
@@ -64,14 +87,15 @@ export const Navbar: React.FC<NavbarProps> = ({
               id="bookmarks-button"
               type="button"
               onClick={onOpenBookmarks}
-              className="relative inline-flex items-center px-3 py-2 text-xs sm:text-sm font-medium rounded-lg text-slate-700 hover:text-slate-900 hover:bg-slate-100 transition-colors"
+              className="relative inline-flex items-center px-2.5 sm:px-3 py-2 text-xs sm:text-sm font-medium rounded-lg text-slate-700 hover:text-slate-900 hover:bg-slate-100 transition-colors"
+              title={lang === 'hi' ? 'सहेजे गए पिन' : 'Saved PINs'}
             >
-              <Bookmark className="w-4 h-4 mr-1.5 text-red-600" />
+              <Bookmark className="w-4 h-4 sm:mr-1.5 text-red-600" />
               <span className="hidden sm:inline">
-                {lang === 'hi' ? 'सहेजे गए पिन' : 'Saved PINs'}
+                {lang === 'hi' ? 'सहेजे गए' : 'Saved'}
               </span>
               {bookmarksCount > 0 && (
-                <span className="ml-1.5 inline-flex items-center justify-center px-2 py-0.5 text-xs font-bold leading-none text-white bg-red-600 rounded-full">
+                <span className="ml-1 sm:ml-1.5 inline-flex items-center justify-center px-1.5 py-0.5 text-[11px] font-bold leading-none text-white bg-red-600 rounded-full">
                   {bookmarksCount}
                 </span>
               )}
@@ -82,9 +106,9 @@ export const Navbar: React.FC<NavbarProps> = ({
               id="lang-toggle-button"
               type="button"
               onClick={onToggleLang}
-              className="inline-flex items-center px-3 py-1.5 rounded-lg border border-slate-300 text-xs sm:text-sm font-semibold text-slate-800 bg-white hover:bg-slate-50 transition-colors shadow-2xs"
+              className="inline-flex items-center px-2.5 sm:px-3 py-1.5 rounded-lg border border-slate-300 text-xs sm:text-sm font-semibold text-slate-800 bg-white hover:bg-slate-50 transition-colors shadow-2xs"
             >
-              <Sparkles className="w-3.5 h-3.5 mr-1.5 text-amber-500" />
+              <Sparkles className="w-3.5 h-3.5 mr-1 text-amber-500" />
               {lang === 'hi' ? 'English' : 'हिंदी'}
             </button>
           </div>

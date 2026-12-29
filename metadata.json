@@ -1,6 +1,6 @@
 {
   "name": "PIN Code Search",
   "description": "Search India Post PIN codes by 6-digit code, post office name, or cascading State, District & Taluka dropdown with branch type and delivery status.",
-  "requestFramePermissions": [],
+  "requestFramePermissions": ["geolocation"],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }
