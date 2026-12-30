@@ -8,6 +8,7 @@ import {
   AlertCircle,
   Navigation,
   Search,
+  Globe2,
 } from 'lucide-react';
 import { DetectedLocationResult } from '../services/locationService';
 
@@ -18,6 +19,7 @@ interface LocationBannerProps {
   activeQuery: string;
   onDetectGps: () => void;
   onUseDetectedPincode: (pin: string) => void;
+  onSwitchToWorldCountry?: (countryCode?: string) => void;
 }
 
 export const LocationBanner: React.FC<LocationBannerProps> = ({
@@ -27,6 +29,7 @@ export const LocationBanner: React.FC<LocationBannerProps> = ({
   activeQuery,
   onDetectGps,
   onUseDetectedPincode,
+  onSwitchToWorldCountry,
 }) => {
   const [copied, setCopied] = useState(false);
 
@@ -253,17 +256,33 @@ export const LocationBanner: React.FC<LocationBannerProps> = ({
           </div>
         </div>
 
-        <button
-          id="detect-location-btn"
-          type="button"
-          onClick={onDetectGps}
-          className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs sm:text-sm font-bold shadow-md shadow-red-200/60 transition-all shrink-0"
-        >
-          <LocateFixed className="w-4 h-4" />
-          <span>
-            {lang === 'hi' ? 'मेरी लोकेशन का पिन देखें' : 'Use My Location'}
-          </span>
-        </button>
+        <div className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto shrink-0">
+          {isOutsideIndia && onSwitchToWorldCountry && (
+            <button
+              type="button"
+              onClick={() => onSwitchToWorldCountry(location?.countryCode)}
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-bold shadow-md shadow-blue-200/60 transition-all shrink-0"
+            >
+              <Globe2 className="w-4 h-4" />
+              <span>
+                {lang === 'hi'
+                  ? `${location?.country || 'देश'} के कोड देखें`
+                  : `Search ${location?.country || 'World'}`}
+              </span>
+            </button>
+          )}
+          <button
+            id="detect-location-btn"
+            type="button"
+            onClick={onDetectGps}
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs sm:text-sm font-bold shadow-md shadow-red-200/60 transition-all shrink-0"
+          >
+            <LocateFixed className="w-4 h-4" />
+            <span>
+              {lang === 'hi' ? 'मेरी लोकेशन का पिन देखें' : 'Use My Location'}
+            </span>
+          </button>
+        </div>
       </div>
     </div>
   );

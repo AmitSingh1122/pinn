@@ -10,6 +10,7 @@ import { FavoritesDrawer } from './components/FavoritesDrawer';
 import { SearchHistoryDrawer } from './components/SearchHistoryDrawer';
 import { PostalFaqSection } from './components/PostalFaqSection';
 import { AdBanner } from './components/AdBanner';
+import { GlobalPostalSearch } from './components/GlobalPostalSearch';
 import { searchByPincode, searchByOfficeName } from './services/postalApi';
 import {
   DetectedLocationResult,
@@ -17,6 +18,7 @@ import {
   detectLocationByIp,
 } from './services/locationService';
 import { PostOffice, BookmarkItem, SearchHistoryItem } from './types';
+import { getCountryByCode } from './data/worldCountries';
 import {
   MapPin,
   Search,
@@ -41,7 +43,9 @@ export default function App() {
   const [dataSource, setDataSource] = useState<'api' | 'local' | 'cache'>('api');
   const [activeFilter, setActiveFilter] = useState<'all' | 'delivery' | 'nondelivery'>('all');
   const [activeSort, setActiveSort] = useState<'name' | 'pin'>('name');
-  const [viewDensity, setViewDensity] = useState<'large' | 'compact'>('large');
+  const [viewDensity, setViewDensity] = useState<'large' | 'compact'>('compact');
+  const [searchScope, setSearchScope] = useState<'india' | 'world'>('india');
+  const [worldCountryCode, setWorldCountryCode] = useState<string>('US');
 
   // Auto Location Detection State
   const [locationStatus, setLocationStatus] = useState<
@@ -396,27 +400,67 @@ export default function App() {
     }
   }, [handlePincodeSearch, handleOfficeSearch, handleDetectLocation]);
 
-  // Dynamic SEO Page Title & Meta Description on user searches
+  // Dynamic SEO Page Title, Meta Description, Keywords, OG/Twitter & Canonical URL
   useEffect(() => {
-    if (query && results.length > 0) {
+    const setMeta = (selector: string, content: string) => {
+      const el = document.querySelector(selector);
+      if (el) el.setAttribute('content', content);
+    };
+
+    try {
+      const canonicalUrl = `${window.location.origin}${window.location.pathname}`;
+      let canonicalLink = document.querySelector('link[rel="canonical"]');
+      if (!canonicalLink) {
+        canonicalLink = document.createElement('link');
+        canonicalLink.setAttribute('rel', 'canonical');
+        document.head.appendChild(canonicalLink);
+      }
+      canonicalLink.setAttribute('href', canonicalUrl);
+      setMeta('meta[property="og:url"]', canonicalUrl);
+    } catch {
+      // Ignore outside browser context
+    }
+
+    const baseKeywords =
+      'PIN Code Search, Worldwide Postal Code, World ZIP Code Finder, Global Postcode Lookup, Country Wise Postal Code, State City ZIP Code Search, India Post PIN Code, US ZIP Code, UK Postcode, Canada Postal Code, Australia Postcode, UAE Dubai Postal Code';
+
+    let title = 'PIN Code Search – India & Worldwide Postal & ZIP Finder';
+    let desc =
+      'Search India Post PIN codes and worldwide postal & ZIP codes by country, state, city, or code. Free lookup for USA, UK, Canada, UAE & 75+ countries.';
+    let keywords = baseKeywords;
+
+    if (searchScope === 'world') {
+      const country = getCountryByCode(worldCountryCode);
+      if (country) {
+        title = `${country.name} ${country.postalLabel}s – State & City Lookup | PIN Code Search`;
+        desc = `Search ${country.name} ${country.postalLabel.toLowerCase()}s by state/province, city, or code (${country.formatHint}). Example: ${country.exampleCity} (${country.examplePostal}). Free global postal lookup.`;
+        keywords = `${country.name} ${country.postalLabel}, ${country.name} postal code, ${country.name} ZIP code, ${country.exampleCity} ${country.postalLabel}, ${country.region} postal codes, ${baseKeywords}`;
+      }
+    } else if (query && results.length > 0) {
       if (searchType === 'pincode' && /^\d{6}$/.test(query)) {
         const firstOffice = results[0];
-        const officeNames = results.slice(0, 3).map((o) => o.Name).join(', ');
-        document.title = `${query} PIN Code – ${firstOffice?.District || 'India'}, ${firstOffice?.State || ''} | PIN Code Search`;
-        const metaDesc = document.querySelector('meta[name="description"]');
-        if (metaDesc) {
-          metaDesc.setAttribute(
-            'content',
-            `${query} PIN Code details for ${officeNames} in ${firstOffice?.District}, ${firstOffice?.State}. Find delivery status, branch type, and postal division.`
-          );
-        }
+        const officeNames = results
+          .slice(0, 3)
+          .map((o) => o.Name)
+          .join(', ');
+        title = `${query} PIN Code – ${firstOffice?.District || 'India'}, ${firstOffice?.State || ''} | PIN Code Search`;
+        desc = `${query} PIN Code details for ${officeNames} in ${firstOffice?.District}, ${firstOffice?.State}. Find delivery status, branch type, and postal division.`;
+        keywords = `${query} PIN code, ${firstOffice?.District} PIN code, ${firstOffice?.State} postal code, ${officeNames}, ${baseKeywords}`;
       } else {
-        document.title = `${query} Post Offices & PIN Codes | PIN Code Search`;
+        title = `${query} Post Offices & PIN Codes | PIN Code Search`;
+        desc = `Find ${query} post offices, 6-digit PIN codes, branch types, and delivery status. Free India & worldwide postal code directory.`;
+        keywords = `${query} PIN code, ${query} post office, ${baseKeywords}`;
       }
-    } else {
-      document.title = 'PIN Code Search';
     }
-  }, [query, results, searchType]);
+
+    document.title = title;
+    setMeta('meta[name="description"]', desc);
+    setMeta('meta[name="keywords"]', keywords);
+    setMeta('meta[property="og:title"]', title);
+    setMeta('meta[property="og:description"]', desc);
+    setMeta('meta[name="twitter:title"]', title);
+    setMeta('meta[name="twitter:description"]', desc);
+  }, [searchScope, worldCountryCode, query, results, searchType]);
 
   // Bookmark toggle
   const handleToggleBookmark = (office: PostOffice) => {
@@ -504,19 +548,33 @@ export default function App() {
 
         {/* Main Content Area */}
         <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-10 space-y-8 min-w-0">
-          {/* Hero Banner with India Post Aesthetic */}
+          {/* Hero Banner with India Post & Worldwide Aesthetic */}
           <section className="text-center max-w-3xl mx-auto space-y-3">
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-red-100 text-red-800 border border-red-200">
             <Sparkles className="w-3.5 h-3.5 text-red-600" />
             <span>
-              {lang === 'hi'
+              {searchScope === 'world'
+                ? lang === 'hi'
+                  ? 'विश्वव्यापी देश-वार पोस्टल और ज़िप कोड डायरेक्टरी'
+                  : 'Global Country-Wise Postal & ZIP Code Directory'
+                : lang === 'hi'
                 ? 'भारत का सबसे तेज डाक पिन कोड खोज इंजन'
                 : 'India’s Fastest Postal PIN Code Directory'}
             </span>
           </div>
 
           <h1 className="text-3xl sm:text-4xl md:text-5xl font-black text-slate-900 tracking-tight leading-tight">
-            {lang === 'hi' ? (
+            {searchScope === 'world' ? (
+              lang === 'hi' ? (
+                <>
+                  पूरी दुनिया के <span className="text-blue-600">पोस्टल / ज़िप कोड</span> खोजें
+                </>
+              ) : (
+                <>
+                  Search Worldwide <span className="text-blue-600">Postal & ZIP Codes</span>
+                </>
+              )
+            ) : lang === 'hi' ? (
               <>
                 किसी भी क्षेत्र का <span className="text-red-600">पिन कोड</span> तुरंत खोजें
               </>
@@ -528,24 +586,83 @@ export default function App() {
           </h1>
 
           <p className="text-sm sm:text-base text-slate-600 max-w-2xl mx-auto font-normal">
-            {lang === 'hi'
+            {searchScope === 'world'
+              ? lang === 'hi'
+                ? 'अमेरिका, ब्रिटेन, कनाडा, ऑस्ट्रेलिया, दुबई, जापान, पाकिस्तान, बांग्लादेश और दुनिया के अन्य देशों के पोस्टल कोड खोजें।'
+                : 'Look up ZIP codes, postcodes, and city postal codes across the US, UK, Canada, Australia, Europe, Asia, Middle East, and Africa.'
+              : lang === 'hi'
               ? '6-अंकीय पिन कोड, डाकघर के नाम, जिले या राज्य से सही डाकघर, वितरण स्थिति एवं मंडल की सटीक जानकारी प्राप्त करें।'
               : 'Find accurate post office details, branch type, delivery status, district, and postal circle across 1,55,000+ Indian Post Offices.'}
           </p>
+
+          {/* Scope Switcher: India vs World */}
+          <div className="pt-2 flex justify-center">
+            <div className="inline-flex items-center bg-white border-2 border-slate-200 p-1 rounded-2xl shadow-sm gap-1">
+              <button
+                id="scope-india-btn"
+                type="button"
+                onClick={() => setSearchScope('india')}
+                className={`inline-flex items-center gap-2 px-4 sm:px-5 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold transition-all ${
+                  searchScope === 'india'
+                    ? 'bg-red-600 text-white shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                }`}
+              >
+                <span>🇮🇳</span>
+                <span>{lang === 'hi' ? 'भारत (India)' : 'India PIN Codes'}</span>
+              </button>
+              <button
+                id="scope-world-btn"
+                type="button"
+                onClick={() => setSearchScope('world')}
+                className={`inline-flex items-center gap-2 px-4 sm:px-5 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold transition-all ${
+                  searchScope === 'world'
+                    ? 'bg-blue-600 text-white shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                }`}
+              >
+                <Globe2 className="w-4 h-4" />
+                <span>{lang === 'hi' ? 'पूरी दुनिया (देश-वार)' : 'World (Country-Wise)'}</span>
+              </button>
+            </div>
+          </div>
         </section>
 
-        {/* Auto-Detected Mobile Location PIN Code Banner */}
-        <section className="max-w-4xl mx-auto">
-          <LocationBanner
-            lang={lang}
-            status={locationStatus}
-            location={detectedLocation}
-            activeQuery={query}
-            onDetectGps={() => handleDetectLocation(false)}
-            onUseDetectedPincode={(pin) => handlePincodeSearch(pin)}
-          />
-        </section>
+        {/* Auto-Detected Mobile Location PIN Code Banner (India mode or when outside India detected) */}
+        {(searchScope === 'india' || locationStatus === 'outside-india') && (
+          <section className="max-w-4xl mx-auto">
+            <LocationBanner
+              lang={lang}
+              status={locationStatus}
+              location={detectedLocation}
+              activeQuery={query}
+              onDetectGps={() => handleDetectLocation(false)}
+              onUseDetectedPincode={(pin) => {
+                setSearchScope('india');
+                handlePincodeSearch(pin);
+              }}
+              onSwitchToWorldCountry={(code) => {
+                if (code && code !== 'IN') {
+                  setWorldCountryCode(code);
+                }
+                setSearchScope('world');
+              }}
+            />
+          </section>
+        )}
 
+        {/* Worldwide Country-Wise Postal Search */}
+        {searchScope === 'world' ? (
+          <section className="max-w-7xl mx-auto">
+            <GlobalPostalSearch
+              lang={lang}
+              initialCountryCode={worldCountryCode}
+              onCountryChange={setWorldCountryCode}
+              onSwitchToIndia={() => setSearchScope('india')}
+            />
+          </section>
+        ) : (
+        <>
         {/* Search Box Card */}
         <section className="max-w-4xl mx-auto">
           <SearchSection
@@ -742,13 +859,13 @@ export default function App() {
             </div>
           )}
 
-          {/* Post Office Cards Grid - Enhanced large & spacious view */}
+          {/* Post Office Cards Grid - Compact & easy to scan */}
           {!isLoading && displayedResults.length > 0 && (
             <div
-              className={`mt-6 gap-6 sm:gap-7 ${
+              className={`mt-5 ${
                 viewDensity === 'large'
-                  ? 'grid grid-cols-1 lg:grid-cols-2'
-                  : 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3'
+                  ? 'grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-5'
+                  : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4'
               }`}
             >
               {displayedResults.map((office, idx) => (
@@ -778,6 +895,8 @@ export default function App() {
             }}
           />
         </section>
+        </>
+        )}
 
         {/* Postal Facts / Quick Information Cards */}
         <section className="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-3 gap-4 pt-2">
